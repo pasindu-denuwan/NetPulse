@@ -1,0 +1,74 @@
+[
+  {
+    "id": "whatsapp",
+    "name": "WhatsApp Web",
+    "category": "Messaging",
+    "description": "WhatsApp Web client and WebSocket message gateway",
+    "https_hosts": ["web.whatsapp.com", "static.whatsapp.net"],
+    "ws_hosts": ["wss://web.whatsapp.com/ws/chat"],
+    "tcp_ports": [443, 5222]
+  },
+  {
+    "id": "canvas",
+    "name": "Canvas / LMS",
+    "category": "Academic",
+    "description": "University learning management system and portal",
+    "https_hosts": ["canvas.instructure.com", "duo.com"],
+    "ws_hosts": [],
+    "tcp_ports": [443]
+  },
+  {
+    "id": "github",
+    "name": "GitHub & Git Clone",
+    "category": "Development",
+    "description": "GitHub web portal, REST/GraphQL APIs, and assets",
+    "https_hosts": ["github.com", "api.github.com", "github.githubassets.com"],
+    "ws_hosts": ["wss://alive.github.com"],
+    "tcp_ports": [443, 22]
+  },
+  {
+    "id": "teams",
+    "name": "Microsoft 365 & Teams",
+    "category": "Productivity",
+    "description": "Microsoft Teams, Outlook, and OneDrive portal",
+    "https_hosts": ["teams.microsoft.com", "login.microsoftonline.com", "outlook.office.com"],
+    "ws_hosts": [],
+    "tcp_ports": [443]
+  },
+  {
+    "id": "google",
+    "name": "Google Workspace & YouTube",
+    "category": "Productivity",
+    "description": "Google Search, Docs, Drive, and YouTube video stream",
+    "https_hosts": ["www.google.com", "drive.google.com", "www.youtube.com"],
+    "ws_hosts": [],
+    "tcp_ports": [443]
+  },
+  {
+    "id": "zoom",
+    "name": "Zoom Meetings",
+    "category": "Conferencing",
+    "description": "Zoom video conferencing and web client",
+    "https_hosts": ["zoom.us", "api.zoom.us"],
+    "ws_hosts": ["wss://zoom.us"],
+    "tcp_ports": [443, 8801]
+  },
+  {
+    "id": "discord",
+    "name": "Discord Web / Gateway",
+    "category": "Messaging",
+    "description": "Discord web client and gateway socket",
+    "https_hosts": ["discord.com", "gateway.discord.gg"],
+    "ws_hosts": ["wss://gateway.discord.gg"],
+    "tcp_ports": [443]
+  },
+  {
+    "id": "spotify",
+    "name": "Spotify Web Player",
+    "category": "Media",
+    "description": "Spotify web player and audio stream endpoints",
+    "https_hosts": ["open.spotify.com", "api.spotify.com"],
+    "ws_hosts": ["wss://dealer.spotify.com"],
+    "tcp_ports": [443]
+  }
+]

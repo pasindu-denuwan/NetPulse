@@ -1,0 +1,21 @@
+{
+  "name": "uni-wifi-manager",
+  "version": "1.0.0",
+  "description": "University Wi-Fi Connectivity Manager - Diagnostic and IT Reporting Tool",
+  "scripts": {
+    "dev": "python -m src.app.main",
+    "start": "python -m src.app.main",
+    "test": "python -m pytest tests/ -v",
+    "test:standalone": "python tests/run_tests.py",
+    "build": "python -m PyInstaller build.spec"
+  },
+  "keywords": [
+    "network-diagnostics",
+    "proxy",
+    "wifi",
+    "pyside6",
+    "python"
+  ],
+  "author": "",
+  "license": "MIT"
+}
