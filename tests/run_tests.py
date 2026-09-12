@@ -27,10 +27,12 @@ def run_all_tests() -> bool:
         test_db,
         test_models,
         test_settings_store,
+        test_web_server,
     )
+    from tests.integration import test_engine
 
     # Function-based pytest style adapter
-    test_modules = [test_models, test_classifier, test_settings_store, test_db]
+    test_modules = [test_models, test_classifier, test_settings_store, test_db, test_web_server, test_engine]
 
     total_run = 0
     passed = 0

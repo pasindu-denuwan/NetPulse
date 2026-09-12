@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sapphire">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>University Wi-Fi Connectivity Manager</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🌐</div>
+      <div>
+        <div class="brand-title">University Wi-Fi Connectivity Manager</div>
+        <div class="brand-subtitle">Campus Proxy Diagnostics & IT Escalation Tool</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="badge-compliance">🛡️ APPROVED PROXY • NON-BYPASS</div>
+      <div style="display: flex; align-items: center; gap: 6px;">
+        <span style="font-size: 12px; color: var(--text-muted);">🎨 Theme:</span>
+        <select id="themeSelector" class="theme-toggle" onchange="changeWebTheme(this.value)">
+          <option value="sapphire">💎 Sapphire Slate (Dark)</option>
+          <option value="cyberpunk">⚡ Cyberpunk Midnight</option>
+          <option value="sunset">🌅 Sunset Charcoal</option>
+          <option value="forest">🌲 Forest Jade</option>
+          <option value="light">☀️ Minimal Pearl (Light)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <nav class="tabs" aria-label="Main Navigation">
+      <button class="tab-btn active" onclick="switchTab('dashboard', event)">📊 Diagnostic Dashboard</button>
+      <button class="tab-btn" onclick="switchTab('settings', event)">⚙️ Proxy Settings</button>
+      <button class="tab-btn" onclick="switchTab('history', event)">📜 History & Reports</button>
+    </nav>
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-content active">
+      <div class="hero-card" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div>
+          <div style="font-size: 13.5px; font-weight: 700; color: var(--text);">📡 Network Environment & Mode Switcher</div>
+          <div id="webNetModeStatus" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Checking Windows proxy state...</div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-primary" style="font-weight: 700;" onclick="autoDetectAndFix()">⚡ Auto-Detect & Fix</button>
+          <button class="btn btn-secondary" style="color: var(--success-text); font-weight: 700;" onclick="toggleWindowsProxyMode(false)">📱 Mobile Mode (Proxy OFF)</button>
+          <button class="btn btn-secondary" style="color: var(--primary); font-weight: 700;" onclick="toggleWindowsProxyMode(true)">🏫 Campus Mode (Proxy ON)</button>
+        </div>
+      </div>
+
+      <div class="hero-card">
+        <div class="controls-row">
+          <button id="runBtn" class="btn btn-primary" onclick="runDiagnostic()">
+            <span>▶</span> Run Full Diagnostic
+          </button>
+
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label for="serviceSelect" style="font-size: 13px; color: var(--text-muted);">Test Target:</label>
+            <select id="serviceSelect" onchange="toggleCustomInput()">
+              <option value="">Full General Suite</option>
+            </select>
+            <input type="text" id="customInput" placeholder="e.g. canvas.instructure.com" style="display: none;">
+            <button class="btn btn-secondary" onclick="runDiagnostic(true)">Test Service</button>
+          </div>
+        </div>
+        <div class="progress-bar-container" id="progressBar">
+          <div class="progress-bar-fill" id="progressFill"></div>
+        </div>
+        <div id="proxyIndicator" style="font-size: 12px; color: var(--text-muted);">Approved Proxy: 192.168.16.2:3128</div>
+      </div>
+
+      <div id="verdictBanner" class="verdict-banner">
+        <h3 id="verdictTitle" style="font-size: 15px; margin-bottom: 4px;">System Ready for Diagnostics</h3>
+        <p id="verdictDesc" style="font-size: 13px; color: var(--text-muted);">
+          Click 'Run Full Diagnostic' above to analyze local network link, university proxy (192.168.16.2:3128), DNS resolver, HTTPS/TLS integrity, and WebSocket capabilities.
+        </p>
+      </div>
+
+      <div class="cards-grid">
+        <div class="status-card" id="card-NETWORK">
+          <div class="card-head">
+            <span class="card-title">🌐 Local Network Adapter</span>
+            <span class="badge READY" id="badge-NETWORK">READY</span>
+          </div>
+          <div class="card-detail" id="detail-NETWORK">Checks IPv4 adapter link state.</div>
+        </div>
+        <div class="status-card" id="card-PROXY">
+          <div class="card-head">
+            <span class="card-title">🛡️ University Proxy</span>
+            <span class="badge READY" id="badge-PROXY">READY</span>
+          </div>
+          <div class="card-detail" id="detail-PROXY">Tests TCP reachability and HTTP CONNECT probe.</div>
+        </div>
+        <div class="status-card" id="card-DNS">
+          <div class="card-head">
+            <span class="card-title">🔍 DNS Resolution</span>
+            <span class="badge READY" id="badge-DNS">READY</span>
+          </div>
+          <div class="card-detail" id="detail-DNS">Tests domain resolution vs public DNS.</div>
+        </div>
+        <div class="status-card" id="card-HTTPS">
+          <div class="card-head">
+            <span class="card-title">🔒 HTTPS & TLS Security</span>
+            <span class="badge READY" id="badge-HTTPS">READY</span>
+          </div>
+          <div class="card-detail" id="detail-HTTPS">Tests proxied HTTPS requests and SSL certificates.</div>
+        </div>
+        <div class="status-card" id="card-WEBSOCKET">
+          <div class="card-head">
+            <span class="card-title">💬 WebSocket Tunnel</span>
+            <span class="badge READY" id="badge-WEBSOCKET">READY</span>
+          </div>
+          <div class="card-detail" id="detail-WEBSOCKET">Tests WSS upgrade (WhatsApp/Discord gateway).</div>
+        </div>
+        <div class="status-card" id="card-TCP">
+          <div class="card-head">
+            <span class="card-title">⚡ TCP Ports</span>
+            <span class="badge READY" id="badge-TCP">READY</span>
+          </div>
+          <div class="card-detail" id="detail-TCP">Tests standard communication ports.</div>
+        </div>
+      </div>
+
+      <div id="recsBox" class="hero-card" style="display: none;">
+        <h4 style="color: var(--warning-text); margin-bottom: 6px; font-size: 14px;">💡 Recommended Actions & Self-Help Fixes</h4>
+        <div id="recsList" style="font-size: 13px; line-height: 1.6; margin-bottom: 12px;"></div>
+        <div class="controls-row">
+          <button class="btn btn-primary" onclick="copyTicket()">📋 Copy IT Support Ticket</button>
+          <a id="pdfDownloadLink" class="btn btn-secondary" href="/api/report/pdf" target="_blank">📄 Download PDF Report</a>
+        </div>
+        <div style="margin-top: 12px;">
+          <h5 style="color: var(--text-muted); font-size: 11px; text-transform: uppercase; margin-bottom: 4px;">IT Support Ticket Block</h5>
+          <div id="ticketSnippet" class="ticket-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SETTINGS -->
+    <section id="tab-settings" class="tab-content">
+      <div class="hero-card">
+        <h3>🛡️ Approved University Proxy Configuration</h3>
+        <p style="font-size: 13px; color: var(--text-muted);">
+          Configure the IP address and port of the campus proxy. Probes will route exclusively through this target.
+        </p>
+        <div style="display: flex; gap: 14px; margin-top: 10px;">
+          <div style="flex: 2;">
+            <label for="setHost" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Proxy Host / IP:</label>
+            <input type="text" id="setHost" value="192.168.16.2" style="width: 100%;">
+          </div>
+          <div style="flex: 1;">
+            <label for="setPort" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Port:</label>
+            <input type="number" id="setPort" value="3128" style="width: 100%;">
+          </div>
+        </div>
+        <div class="controls-row" style="margin-top: 12px;">
+          <button class="btn btn-primary" onclick="saveSettings()">💾 Save Proxy Settings</button>
+          <button class="btn btn-secondary" onclick="resetSettings()">🔄 Reset to Defaults (192.168.16.2:3128)</button>
+        </div>
+      </div>
+      <div class="hero-card">
+        <h3>🪟 Windows OS Proxy Status (Read-Only)</h3>
+        <p id="winProxyDesc" style="font-size: 13px; color: var(--text-muted); line-height: 1.5;">Checking Windows proxy status...</p>
+      </div>
+    </section>
+
+    <!-- TAB 3: HISTORY -->
+    <section id="tab-history" class="tab-content">
+      <div class="hero-card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3>📜 Past Diagnostic Runs</h3>
+          <button class="btn btn-secondary" onclick="loadHistory()">🔄 Refresh</button>
+        </div>
+        <div style="overflow-x: auto; margin-top: 10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Date & Time</th>
+                <th>Status</th>
+                <th>Diagnosis</th>
+                <th>Target</th>
+                <th>Report</th>
+              </tr>
+            </thead>
+            <tbody id="historyTbody">
+              <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Click Refresh to load history.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>

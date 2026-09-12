@@ -4,11 +4,12 @@ SQLite Database Manager for Diagnostic History & Results.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 from pathlib import Path
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Generator, List, Optional
 
 from ..engine.models import ClassificationCode, DiagnosticRun, TestCategory, TestResult, TestStatus
 from ..utils.config import get_db_path
@@ -21,11 +22,15 @@ class DatabaseManager:
         self.db_path = db_path or get_db_path()
         self._init_db()
 
-    def _get_connection(self) -> sqlite3.Connection:
+    @contextmanager
+    def _get_connection(self) -> Generator[sqlite3.Connection, None, None]:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
-        return conn
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _init_db(self) -> None:
         schema_path = Path(__file__).parent / "schema.sql"

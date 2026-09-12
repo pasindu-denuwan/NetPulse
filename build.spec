@@ -11,6 +11,8 @@ datas = [
     (str(resources_dir / 'services.json'), 'resources'),
     (str(resources_dir / 'styles' / 'theme.qss'), 'resources/styles'),
     ('src/app/data/schema.sql', 'src/app/data'),
+    ('src/app/gui/web', 'gui/web'),
+    ('src/app/gui/web', 'src/app/gui/web'),
 ]
 
 a = Analysis(
