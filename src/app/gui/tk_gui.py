@@ -640,8 +640,39 @@ class TkDiagnosticApp(tk.Tk):
         self.h_title = tk.Label(self.top_h, text="📜 Past Diagnostic Runs", font=("Segoe UI", 12, "bold"), bg=self.C["surface"], fg=self.C["text"])
         self.h_title.pack(side=tk.LEFT)
 
-        self.btn_refresh = tk.Button(self.top_h, text="🔄 Refresh", font=("Segoe UI", 9), bg=self.C["surface_alt"], fg=self.C["text"], relief=tk.FLAT, padx=10, pady=3, command=self._load_history)
-        self.btn_refresh.pack(side=tk.RIGHT)
+        btn_box = tk.Frame(self.top_h, bg=self.C["surface"])
+        btn_box.pack(side=tk.RIGHT)
+
+        self.btn_compare_prev = tk.Button(
+            btn_box,
+            text="⚡ Compare Today vs Previous",
+            font=("Segoe UI", 9, "bold"),
+            bg=self.C["primary"],
+            fg=self.C["primary_text"],
+            relief=tk.FLAT,
+            padx=10,
+            pady=4,
+            cursor="hand2",
+            command=self._compare_with_previous,
+        )
+        self.btn_compare_prev.pack(side=tk.LEFT, padx=(0, 6))
+
+        self.btn_compare_sel = tk.Button(
+            btn_box,
+            text="⚖️ Compare Selected",
+            font=("Segoe UI", 9),
+            bg=self.C["surface_alt"],
+            fg=self.C["text"],
+            relief=tk.FLAT,
+            padx=10,
+            pady=4,
+            cursor="hand2",
+            command=self._compare_selected_history_runs,
+        )
+        self.btn_compare_sel.pack(side=tk.LEFT, padx=(0, 6))
+
+        self.btn_refresh = tk.Button(btn_box, text="🔄 Refresh", font=("Segoe UI", 9), bg=self.C["surface_alt"], fg=self.C["text"], relief=tk.FLAT, padx=10, pady=4, command=self._load_history)
+        self.btn_refresh.pack(side=tk.LEFT)
 
         cols = ("id", "date", "status", "diagnosis", "target", "proxy")
         self.tree = ttk.Treeview(self.h_card, columns=cols, show="headings", height=12)
@@ -730,13 +761,19 @@ class TkDiagnosticApp(tk.Tk):
         self._load_history()
 
     def _update_ui_with_run(self, run: DiagnosticRun) -> None:
-        st = run.overall_status
-        bg_col = self.C["success_bg"] if st == "HEALTHY" else (self.C["warning_bg"] if st == "DEGRADED" else self.C["danger_bg"])
-        fg_col = self.C["success_text"] if st == "HEALTHY" else (self.C["warning_text"] if st == "DEGRADED" else self.C["danger_text"])
+        st = run.display_status
+        is_healthy = st == "Healthy"
+        is_warning = st == "Warning"
+        bg_col = self.C["success_bg"] if is_healthy else (self.C["warning_bg"] if is_warning else self.C["danger_bg"])
+        fg_col = self.C["success_text"] if is_healthy else (self.C["warning_text"] if is_warning else self.C["danger_text"])
 
         self.verdict_frame.config(bg=bg_col)
-        self.verdict_title.config(text=f"[{run.overall_status}] {run.classification_title}", bg=bg_col, fg=fg_col)
-        self.verdict_desc.config(text=run.summary, bg=bg_col, fg=self.C["text"])
+        self.verdict_title.config(text=f"[{st.upper()}] {run.classification_title}", bg=bg_col, fg=fg_col)
+        
+        desc_text = run.summary
+        if run.what_failed_and_means:
+            desc_text += f"\n\n{run.what_failed_and_means}"
+        self.verdict_desc.config(text=desc_text, bg=bg_col, fg=self.C["text"])
 
         for r in run.results:
             cat = r.category.value
@@ -746,18 +783,94 @@ class TkDiagnosticApp(tk.Tk):
                     c["badge"].config(text="NOT REQUIRED", bg=self.C["surface_alt"], fg=self.C["success_text"])
                     c["detail"].config(text=f"University proxy ({run.proxy_used}) is not needed on Mobile/Home Wi-Fi. Direct internet is active.")
                 else:
-                    b_st = r.status.value
-                    b_bg = self.C["success_bg"] if b_st == "PASS" else (self.C["warning_bg"] if b_st in ("WARNING", "SKIPPED") else self.C["danger_bg"])
-                    b_fg = self.C["success_text"] if b_st == "PASS" else (self.C["warning_text"] if b_st in ("WARNING", "SKIPPED") else self.C["danger_text"])
+                    b_st = r.display_status
+                    b_bg = self.C["success_bg"] if b_st == "Healthy" else (self.C["warning_bg"] if b_st == "Warning" else self.C["danger_bg"])
+                    b_fg = self.C["success_text"] if b_st == "Healthy" else (self.C["warning_text"] if b_st == "Warning" else self.C["danger_text"])
                     lat = f" ({r.latency_ms}ms)" if r.latency_ms is not None else ""
-                    c["badge"].config(text=f"{b_st}{lat}", bg=b_bg, fg=b_fg)
-                    c["detail"].config(text=r.detail)
+                    c["badge"].config(text=f"{b_st.upper()}{lat}", bg=b_bg, fg=b_fg)
+                    
+                    card_det = r.detail
+                    if r.what_it_means:
+                        card_det += f"\n• What it means: {r.what_it_means}"
+                    if r.troubleshooting_next_step and r.status != TestStatus.PASS:
+                        card_det += f"\n• Next step: {r.troubleshooting_next_step}"
+                    c["detail"].config(text=card_det)
 
-        if run.recommendations:
-            rec_str = "\n".join(f"• {x}" for x in run.recommendations)
+        steps = run.troubleshooting_steps or run.recommendations
+        if steps:
+            rec_str = "\n".join(f"• {x}" for x in steps)
             self.recs_body.config(text=rec_str)
             self.recs_frame.pack(fill=tk.X, pady=(10, 0))
 
+    def _compare_with_previous(self) -> None:
+        comp = self.db.get_latest_comparison()
+        if not comp:
+            messagebox.showinfo("Comparison", "Need at least 2 diagnostic runs in history to perform a comparison.\nRun another test first.")
+            return
+        self._show_comparison_dialog(comp)
+
+    def _compare_selected_history_runs(self) -> None:
+        selected = self.tree.selection()
+        if len(selected) != 2:
+            messagebox.showinfo("Select 2 Runs", "Please select exactly 2 rows in the history table (hold Ctrl to select two).")
+            return
+        vals1 = self.tree.item(selected[0], "values")
+        vals2 = self.tree.item(selected[1], "values")
+        id1 = int(str(vals1[0]).lstrip("#"))
+        id2 = int(str(vals2[0]).lstrip("#"))
+        r1 = min(id1, id2)
+        r2 = max(id1, id2)
+        comp = self.db.compare_runs(r1, r2)
+        if comp:
+            self._show_comparison_dialog(comp)
+        else:
+            messagebox.showerror("Error", "Could not load selected runs for comparison.")
+
+    def _show_comparison_dialog(self, comp) -> None:
+        dlg = tk.Toplevel(self)
+        dlg.title(f"Diagnostic Comparison: Run #{comp.run1_id} vs #{comp.run2_id}")
+        dlg.geometry("780x520")
+        dlg.configure(bg=self.C["bg"])
+
+        f = tk.Frame(dlg, bg=self.C["surface"], padx=14, pady=12)
+        f.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
+
+        tk.Label(f, text=f"📊 Comparison: Run #{comp.run1_id} ({comp.run1_status}) ➔ Run #{comp.run2_id} ({comp.run2_status})", font=("Segoe UI", 12, "bold"), bg=self.C["surface"], fg=self.C["text"]).pack(anchor=tk.W)
+        tk.Label(f, text=f"Overall Change: {comp.overall_change} • Baseline: {comp.run1_timestamp[:19].replace('T', ' ')}", font=("Segoe UI", 9), bg=self.C["surface"], fg=self.C["text_muted"]).pack(anchor=tk.W, pady=(2, 6))
+
+        tk.Label(f, text=comp.summary, font=("Segoe UI", 9), bg=self.C["surface_alt"], fg=self.C["text"], wraplength=720, justify=tk.LEFT, padx=8, pady=6).pack(fill=tk.X, pady=(0, 10))
+
+        # Comparison Treeview
+        cols = ("name", "st1", "st2", "delta", "note")
+        ctree = ttk.Treeview(f, columns=cols, show="headings", height=8)
+        ctree.heading("name", text="Diagnostic Layer")
+        ctree.heading("st1", text="Baseline (Run 1)")
+        ctree.heading("st2", text="Latest (Run 2)")
+        ctree.heading("delta", text="Status & Latency Delta")
+        ctree.heading("note", text="Analysis")
+
+        ctree.column("name", width=180)
+        ctree.column("st1", width=90, anchor=tk.CENTER)
+        ctree.column("st2", width=90, anchor=tk.CENTER)
+        ctree.column("delta", width=160)
+        ctree.column("note", width=200)
+        ctree.pack(fill=tk.BOTH, expand=True)
+
+        for item in comp.test_items:
+            lat_delta = f" ({item.latency_delta_ms:+d}ms)" if item.latency_delta_ms is not None else ""
+            delta_str = f"{item.change_label}{lat_delta}"
+            ctree.insert("", tk.END, values=(item.name, item.status1, item.status2, delta_str, item.note))
+
+        btn_box = tk.Frame(f, bg=self.C["surface"])
+        btn_box.pack(fill=tk.X, pady=(10, 0))
+
+        def _export_comp_txt():
+            out = Path.home() / f"UniWiFi_Comparison_{comp.run1_id}_vs_{comp.run2_id}.txt"
+            ReportBuilder.build_comparison_report(comp, out)
+            messagebox.showinfo("Exported", f"Comparison report saved to:\n{out}")
+
+        tk.Button(btn_box, text="💾 Export Comparison Report", font=("Segoe UI", 9, "bold"), bg=self.C["primary"], fg=self.C["primary_text"], relief=tk.FLAT, padx=10, pady=4, command=_export_comp_txt).pack(side=tk.LEFT)
+        tk.Button(btn_box, text="Close", font=("Segoe UI", 9), bg=self.C["surface_alt"], fg=self.C["text"], relief=tk.FLAT, padx=10, pady=4, command=dlg.destroy).pack(side=tk.RIGHT)
 
     def _copy_ticket(self) -> None:
         if self.current_run:
@@ -867,10 +980,8 @@ class TkDiagnosticApp(tk.Tk):
             )
 
     def _refresh_win_proxy_info(self) -> None:
-
         p = get_windows_system_proxy()
         if p["enabled"]:
-            proxy_status_str = f"Proxy ON ({p['server']})"
             self.lbl_win_proxy.config(
                 text=f"🏫 Mode: CAMPUS PROXY ENABLED (Pointing to {p['server']})\n"
                      f"Status: Traffic routes through university proxy. Use this on Campus Wi-Fi.",
@@ -881,7 +992,6 @@ class TkDiagnosticApp(tk.Tk):
                 fg=self.C["warning_text"],
             )
         else:
-            proxy_status_str = "Proxy OFF (Direct Internet)"
             self.lbl_win_proxy.config(
                 text="🏠 Mode: DIRECT INTERNET (Windows Proxy Disabled)\n"
                      "Status: Direct connection active. Use this on Home Wi-Fi / Hotspot (Antigravity & apps work directly).",
@@ -892,8 +1002,6 @@ class TkDiagnosticApp(tk.Tk):
                 fg=self.C["success_text"],
             )
 
-
-
     def _load_history(self) -> None:
         for row in self.tree.get_children():
             self.tree.delete(row)
@@ -902,7 +1010,7 @@ class TkDiagnosticApp(tk.Tk):
             self.tree.insert("", tk.END, values=(
                 f"#{r.run_id}",
                 r.started_at[:19].replace("T", " "),
-                r.overall_status,
+                r.display_status,
                 r.classification_title,
                 r.target_service or "Full Suite",
                 r.proxy_used,
@@ -912,3 +1020,4 @@ class TkDiagnosticApp(tk.Tk):
 def start_tk_gui(db: DatabaseManager, settings: SettingsStore) -> None:
     app = TkDiagnosticApp(db, settings)
     app.mainloop()
+
