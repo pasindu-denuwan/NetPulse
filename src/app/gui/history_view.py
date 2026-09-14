@@ -340,10 +340,13 @@ class HistoryView(QWidget):
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(12)
 
+        r1_date = comp.run1_timestamp[:16].replace("T", " ") if comp.run1_timestamp else "Baseline"
+        r2_date = comp.run2_timestamp[:16].replace("T", " ") if comp.run2_timestamp else "Latest"
+
         header = QLabel(
-            f"<b>Comparison:</b> Run #{comp.run1_id} ({comp.run1_date[:16].replace('T', ' ')}) ➜ "
-            f"Run #{comp.run2_id} ({comp.run2_date[:16].replace('T', ' ')})<br/>"
-            f"<b>Status:</b> {comp.run1_status} ➜ <b>{comp.run2_status}</b>"
+            f"<b>Comparison:</b> Run #{comp.run1_id} ({r1_date}) ➜ "
+            f"Run #{comp.run2_id} ({r2_date})<br/>"
+            f"<b>Status:</b> {comp.run1_status} ➜ <b>{comp.run2_status}</b> ({comp.overall_change})"
         )
         header.setStyleSheet("font-size: 13px; color: #F8FAFC;")
         layout.addWidget(header)
@@ -357,36 +360,7 @@ class HistoryView(QWidget):
         # Text comparison report
         text_view = QPlainTextEdit()
         text_view.setReadOnly(True)
-
-        lines = [
-            f"DIAGNOSTIC RUN COMPARISON REPORT",
-            "=" * 60,
-            f"Baseline Run: #{comp.run1_id} ({comp.run1_date}) — Status: {comp.run1_status}",
-            f"Compared Run: #{comp.run2_id} ({comp.run2_date}) — Status: {comp.run2_status}",
-            f"Summary:      {comp.summary}",
-            "=" * 60,
-        ]
-
-        if comp.resolved_issues:
-            lines.append("\n✅ RESOLVED ISSUES / IMPROVEMENTS:")
-            for item in comp.resolved_issues:
-                lines.append(f"  • {item}")
-
-        if comp.regressions:
-            lines.append("\n❌ NEW REGRESSIONS / FAILURES:")
-            for item in comp.regressions:
-                lines.append(f"  • {item}")
-
-        lines.append("\nDETAILED STEP-BY-STEP COMPARISON:")
-        lines.append(f"{'Test Name':<28} | {'Run #' + str(comp.run1_id):<12} | {'Run #' + str(comp.run2_id):<12} | {'Change':<14} | {'Latency Δ'}")
-        lines.append("-" * 80)
-        for item in comp.items:
-            lat_str = f"{item.latency_delta_ms:+d} ms" if item.latency_delta_ms is not None else "N/A"
-            lines.append(
-                f"{item.name[:28]:<28} | {item.run1_status:<12} | {item.run2_status:<12} | {item.change_type:<14} | {lat_str}"
-            )
-
-        text_view.setPlainText("\n".join(lines))
+        text_view.setPlainText(ReportBuilder.build_comparison_text(comp))
         layout.addWidget(text_view)
 
         # Buttons

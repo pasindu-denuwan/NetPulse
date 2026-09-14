@@ -86,12 +86,14 @@ def test_db_compare_runs(tmp_path):
         name="Network Adapter",
         category=TestCategory.NETWORK,
         status=TestStatus.PASS,
+        detail="Ethernet adapter up",
         latency_ms=10,
     )
     r1_test2 = TestResult(
         name="HTTPS Connectivity",
         category=TestCategory.HTTPS,
         status=TestStatus.FAIL,
+        detail="Connection timed out",
         latency_ms=500,
         error_message="Connection timed out",
     )
@@ -99,8 +101,8 @@ def test_db_compare_runs(tmp_path):
         started_at="2026-09-12T10:00:00",
         finished_at="2026-09-12T10:00:05",
         overall_status="FAILED",
-        classification=ClassificationCode.UPSTREAM_OFFLINE,
-        classification_title="Upstream Offline",
+        classification=ClassificationCode.UPSTREAM_INTERNET_DOWN,
+        classification_title="Upstream Internet Down",
         summary="Internet unreachable",
         proxy_used="192.168.16.2:3128",
         results=[r1_test1, r1_test2],
@@ -112,12 +114,14 @@ def test_db_compare_runs(tmp_path):
         name="Network Adapter",
         category=TestCategory.NETWORK,
         status=TestStatus.PASS,
+        detail="Ethernet adapter up",
         latency_ms=8,
     )
     r2_test2 = TestResult(
         name="HTTPS Connectivity",
         category=TestCategory.HTTPS,
         status=TestStatus.PASS,
+        detail="Connected successfully",
         latency_ms=60,
     )
     run2 = DiagnosticRun(
@@ -136,12 +140,12 @@ def test_db_compare_runs(tmp_path):
     assert comp is not None
     assert comp.run1_id == id1
     assert comp.run2_id == id2
-    assert comp.run1_status == "FAILED"
-    assert comp.run2_status == "HEALTHY"
+    assert comp.run1_status == "Failed"
+    assert comp.run2_status == "Healthy"
     assert len(comp.resolved_issues) >= 1
     assert "HTTPS Connectivity" in comp.resolved_issues[0]
-    assert len(comp.regressions) == 0
-    assert len(comp.items) == 2
+    assert len(comp.new_issues) == 0
+    assert len(comp.test_items) == 2
 
     # Latest comparison should match comparing id1 and id2
     latest_comp = db.get_latest_comparison()

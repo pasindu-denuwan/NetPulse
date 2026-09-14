@@ -109,7 +109,85 @@ def test_web_server_static_and_api(tmp_path):
         assert isinstance(hist_data, list)
         conn.close()
 
-        # 6. Test 404 for non-existent static file
+        # 6. Test GET /api/services
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/api/services")
+        res = conn.getresponse()
+        assert res.status == 200
+        services_data = json.loads(res.read().decode("utf-8"))
+        assert isinstance(services_data, list)
+        assert len(services_data) >= 8
+        service_ids = [s["id"] for s in services_data]
+        assert "whatsapp" in service_ids
+        assert "canvas" in service_ids
+        assert "github" in service_ids
+        conn.close()
+
+        # 7. Test GET /api/history/latest-comparison (when no history exists -> 404)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/api/history/latest-comparison")
+        res = conn.getresponse()
+        assert res.status == 404
+        conn.close()
+
+        # Insert 2 test runs to test compare endpoints
+        from src.app.engine.models import ClassificationCode, DiagnosticRun, TestCategory, TestResult, TestStatus
+        r1 = DiagnosticRun(
+            started_at="2026-09-12T10:00:00",
+            finished_at="2026-09-12T10:00:03",
+            overall_status="FAILED",
+            classification=ClassificationCode.UPSTREAM_INTERNET_DOWN,
+            classification_title="Upstream Offline",
+            summary="Cannot connect",
+            proxy_used="192.168.16.2:3128",
+            it_ticket_snippet="CAMPUS IT TICKET - FAILED",
+            results=[TestResult(name="HTTPS", category=TestCategory.HTTPS, status=TestStatus.FAIL, detail="Timeout")],
+        )
+        id1 = db.save_diagnostic_run(r1)
+
+        r2 = DiagnosticRun(
+            started_at="2026-09-12T11:00:00",
+            finished_at="2026-09-12T11:00:03",
+            overall_status="HEALTHY",
+            classification=ClassificationCode.HEALTHY,
+            classification_title="Operational",
+            summary="All healthy",
+            proxy_used="192.168.16.2:3128",
+            it_ticket_snippet="CAMPUS IT TICKET - HEALTHY",
+            results=[TestResult(name="HTTPS", category=TestCategory.HTTPS, status=TestStatus.PASS, detail="OK")],
+        )
+        id2 = db.save_diagnostic_run(r2)
+
+        # 8. Test GET /api/history/latest-comparison (with 2 runs -> 200)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/api/history/latest-comparison")
+        res = conn.getresponse()
+        assert res.status == 200
+        comp_data = json.loads(res.read().decode("utf-8"))
+        assert comp_data["run1_id"] == id1
+        assert comp_data["run2_id"] == id2
+        assert comp_data["overall_change"] == "IMPROVED"
+        conn.close()
+
+        # 9. Test GET /api/history/compare?run1=X&run2=Y
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", f"/api/history/compare?run1={id1}&run2={id2}")
+        res = conn.getresponse()
+        assert res.status == 200
+        comp_data2 = json.loads(res.read().decode("utf-8"))
+        assert comp_data2["run1_id"] == id1
+        conn.close()
+
+        # 10. Test GET /api/report/ticket
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", f"/api/report/ticket?run_id={id2}")
+        res = conn.getresponse()
+        assert res.status == 200
+        ticket_body = res.read().decode("utf-8")
+        assert "CAMPUS IT TICKET" in ticket_body
+        conn.close()
+
+        # 11. Test 404 for non-existent static file
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         conn.request("GET", "/nonexistent.xyz")
         res = conn.getresponse()
@@ -119,3 +197,4 @@ def test_web_server_static_and_api(tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+

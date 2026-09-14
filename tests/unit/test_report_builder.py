@@ -86,3 +86,60 @@ def test_build_pdf_report(tmp_path):
     assert result_path.exists()
     # Check that PDF has non-zero size
     assert result_path.stat().st_size > 1000
+
+
+def test_build_comparison_report(tmp_path):
+    from src.app.engine.models import DiagnosticComparison, TestComparisonItem
+
+    item1 = TestComparisonItem(
+        name="Local Network Adapter",
+        category="NETWORK",
+        status1="Healthy",
+        status2="Healthy",
+        latency1=5,
+        latency2=4,
+        latency_delta_ms=-1,
+        change_type="STILL_HEALTHY",
+        change_label="Operational",
+        note="Ethernet adapter up",
+    )
+    item2 = TestComparisonItem(
+        name="HTTPS & TLS",
+        category="HTTPS",
+        status1="Failed",
+        status2="Healthy",
+        latency1=500,
+        latency2=65,
+        latency_delta_ms=-435,
+        change_type="RESOLVED",
+        change_label="Resolved (Fixed)",
+        note="HTTP 200 OK",
+    )
+    comp = DiagnosticComparison(
+        run1_id=100,
+        run2_id=101,
+        run1_timestamp="2026-09-12T10:00:00",
+        run2_timestamp="2026-09-12T14:30:00",
+        run1_status="Failed",
+        run2_status="Healthy",
+        run1_title="Service Blocked",
+        run2_title="All Systems Operational",
+        overall_change="IMPROVED",
+        summary="Status improved from Failed to Healthy. Resolved 1 issue(s).",
+        test_items=[item1, item2],
+        resolved_issues=["HTTPS & TLS: Resolved from Failed -> Healthy."],
+        new_issues=[],
+    )
+
+    txt_path = tmp_path / "comparison.txt"
+    res = ReportBuilder.build_comparison_report(comp, txt_path)
+    assert txt_path.exists()
+    assert len(res) > 50
+    assert "DIAGNOSTIC COMPARISON REPORT" in res
+
+    txt = ReportBuilder.build_comparison_text(comp)
+    assert "DIAGNOSTIC COMPARISON REPORT" in txt
+    assert "Run 1 (Baseline): #100" in txt
+    assert "Run 2 (Latest):   #101" in txt
+    assert "RESOLVED ISSUES" in txt
+

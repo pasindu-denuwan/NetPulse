@@ -278,3 +278,9 @@ class ReportBuilder:
             with open(output_path, "w", encoding="utf-8") as f:
                 f.write(report_text)
         return report_text
+
+    @classmethod
+    def build_comparison_text(cls, comparison) -> str:
+        """Convenience method to return the comparison report as a formatted string."""
+        return cls.build_comparison_report(comparison)
+
