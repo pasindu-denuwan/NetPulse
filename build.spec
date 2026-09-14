@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+
 import os
 from pathlib import Path
 
@@ -14,6 +15,7 @@ datas = [
     ('src/app/gui/web', 'gui/web'),
     ('src/app/gui/web', 'src/app/gui/web'),
 ]
+
 
 a = Analysis(
     ['src/app/main.py'],
