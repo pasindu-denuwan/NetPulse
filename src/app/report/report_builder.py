@@ -146,15 +146,24 @@ class ReportBuilder:
             story.append(meta_table)
             story.append(Spacer(1, 10))
 
-            # 3. Diagnosis Summary & Recommendations
+            # 3. Diagnosis Summary & What Failed Breakdown
             story.append(Paragraph("Diagnosis & Root Cause", h2_style))
             story.append(Paragraph(run.summary, body_style))
             story.append(Spacer(1, 6))
 
-            if run.recommendations:
-                story.append(Paragraph("Recommended Troubleshooting Steps:", ParagraphStyle("SubH", parent=body_style, fontName="Helvetica-Bold")))
-                for rec in run.recommendations:
-                    story.append(Paragraph(f"• {rec}", body_style))
+            if run.what_failed_and_means:
+                story.append(Paragraph("Diagnostic Breakdown (What Failed & What It Means):", ParagraphStyle("WhatMeansH", parent=body_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#0F172A"))))
+                for line in run.what_failed_and_means.split("\n"):
+                    if line.strip():
+                        story.append(Paragraph(line, body_style))
+                story.append(Spacer(1, 8))
+
+            # Troubleshooting Next Steps
+            steps = run.troubleshooting_steps or run.recommendations
+            if steps:
+                story.append(Paragraph("Prioritized Next Steps & Troubleshooting:", ParagraphStyle("SubH", parent=body_style, fontName="Helvetica-Bold", textColor=colors.HexColor("#0F172A"))))
+                for step in steps:
+                    story.append(Paragraph(f"• {step}", body_style))
                 story.append(Spacer(1, 10))
 
             # 4. Detailed Test Results Table
@@ -164,11 +173,13 @@ class ReportBuilder:
 
             for r in run.results:
                 badge_color = "#10B981" if r.status == TestStatus.PASS else ("#F59E0B" if r.status in (TestStatus.WARNING, TestStatus.SKIPPED) else "#EF4444")
-                status_cell = Paragraph(f"<font color='{badge_color}'><b>{r.status.value}</b></font>", body_style)
+                status_cell = Paragraph(f"<font color='{badge_color}'><b>{r.display_status}</b></font>", body_style)
                 name_cell = Paragraph(f"<b>{r.name}</b>", body_style)
                 lat_str = f"{r.latency_ms} ms" if r.latency_ms is not None else "—"
                 lat_cell = Paragraph(lat_str, body_style)
                 detail_text = r.detail
+                if r.what_it_means and r.what_it_means not in r.detail:
+                    detail_text += f"<br/><font color='#64748B'><i>{r.what_it_means}</i></font>"
                 if r.error_message and r.error_message not in r.detail:
                     detail_text += f"<br/><font color='#DC2626'><b>Error:</b> {r.error_message}</font>"
                 detail_cell = Paragraph(detail_text, ParagraphStyle("Detail", parent=body_style, fontSize=8.5, leading=11))
@@ -193,12 +204,12 @@ class ReportBuilder:
 
             # 5. IT Escalation Ticket Snippet
             story.append(Paragraph("IT Support Copy-Paste Block", h2_style))
-            story.append(Paragraph("<font size=8>This formatted block can be pasted directly into Jira, Zendesk, or an email to campus IT support.</font>", subtitle_style))
+            story.append(Paragraph("<font size=8>This formatted block can be pasted directly into Jira, ServiceNow, Zendesk, or an email to campus IT support.</font>", subtitle_style))
             story.append(Spacer(1, 4))
             
             ticket_lines = run.it_ticket_snippet.split("\n")
-            ticket_flowables = [Paragraph(line.replace(" ", "&nbsp;"), code_style) for line in ticket_lines[:18]]
-            if len(ticket_lines) > 18:
+            ticket_flowables = [Paragraph(line.replace(" ", "&nbsp;"), code_style) for line in ticket_lines[:22]]
+            if len(ticket_lines) > 22:
                 ticket_flowables.append(Paragraph("... [full technical log attached]", code_style))
 
             ticket_box = Table([[ticket_flowables]], colWidths=[540])
@@ -221,3 +232,49 @@ class ReportBuilder:
             fallback_txt = output_path.with_suffix(".txt")
             cls.build_text_report(run, fallback_txt)
             return fallback_txt
+
+    @classmethod
+    def build_comparison_report(cls, comparison, output_path: Optional[Path] = None) -> str:
+        """Generates a plain-text comparison report between two runs for IT support review."""
+        lines = [
+            "============================================================",
+            "CAMPUS CONNECTIVITY DIAGNOSTIC COMPARISON REPORT",
+            "============================================================",
+            f"Run 1 (Baseline): #{comparison.run1_id} ({comparison.run1_timestamp[:19].replace('T', ' ')}) - [{comparison.run1_status}]",
+            f"Run 2 (Latest):   #{comparison.run2_id} ({comparison.run2_timestamp[:19].replace('T', ' ')}) - [{comparison.run2_status}]",
+            f"Overall Change:   {comparison.overall_change}",
+            "",
+            "SUMMARY:",
+            comparison.summary,
+            "",
+        ]
+
+        if comparison.resolved_issues:
+            lines.append("RESOLVED ISSUES:")
+            for issue in comparison.resolved_issues:
+                lines.append(f"  • {issue}")
+            lines.append("")
+
+        if comparison.new_issues:
+            lines.append("NEW ISSUES / REGRESSIONS:")
+            for issue in comparison.new_issues:
+                lines.append(f"  • {issue}")
+            lines.append("")
+
+        lines.append("LAYER-BY-LAYER COMPARISON:")
+        for item in comparison.test_items:
+            lat_str = f"Lat: {item.latency1 or 'N/A'}ms -> {item.latency2 or 'N/A'}ms"
+            lines.append(f"• {item.name:<30} | {item.status1} -> {item.status2} | {item.change_label} ({lat_str})")
+            if item.note:
+                lines.append(f"    Note: {item.note}")
+
+        lines.extend([
+            "",
+            "============================================================",
+        ])
+        report_text = "\n".join(lines)
+        if output_path:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(output_path, "w", encoding="utf-8") as f:
+                f.write(report_text)
+        return report_text
