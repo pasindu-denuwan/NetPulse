@@ -34,7 +34,7 @@
     <nav class="tabs" aria-label="Main Navigation">
       <button class="tab-btn active" onclick="switchTab('dashboard', event)">📊 Diagnostic Dashboard</button>
       <button class="tab-btn" onclick="switchTab('settings', event)">⚙️ Proxy Settings</button>
-      <button class="tab-btn" onclick="switchTab('history', event)">📜 History & Reports</button>
+      <button class="tab-btn" onclick="switchTab('history', event)">📜 History & Comparison</button>
     </nav>
 
     <!-- TAB 1: DASHBOARD -->
@@ -51,88 +51,208 @@
         </div>
       </div>
 
+      <!-- Service Selection & Run Hero -->
       <div class="hero-card">
-        <div class="controls-row">
-          <button id="runBtn" class="btn btn-primary" onclick="runDiagnostic()">
-            <span>▶</span> Run Full Diagnostic
-          </button>
-
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <label for="serviceSelect" style="font-size: 13px; color: var(--text-muted);">Test Target:</label>
-            <select id="serviceSelect" onchange="toggleCustomInput()">
-              <option value="">Full General Suite</option>
-            </select>
-            <input type="text" id="customInput" placeholder="e.g. canvas.instructure.com" style="display: none;">
-            <button class="btn btn-secondary" onclick="runDiagnostic(true)">Test Service</button>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <h3 style="font-size: 15px; color: var(--text);">🎯 Select Diagnostic Scope / Service</h3>
+            <p style="font-size: 12px; color: var(--text-muted);">Pick a specific service to test its web portals, WebSocket chat gateways, and ports, or run the full suite.</p>
           </div>
+          <div id="proxyIndicator" style="font-size: 12px; color: var(--text-muted); font-family: monospace;">Proxy: 192.168.16.2:3128</div>
         </div>
+
+        <!-- Service Quick Chips Grid -->
+        <div class="services-grid" id="servicesGrid">
+          <button class="service-chip active" data-id="" onclick="selectServiceChip('')">
+            <span class="service-icon">🌐</span>
+            <div class="service-meta">
+              <span class="service-title">Full General Suite</span>
+              <span class="service-sub">All 6 Core Layers</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="whatsapp" onclick="selectServiceChip('whatsapp')">
+            <span class="service-icon">💬</span>
+            <div class="service-meta">
+              <span class="service-title">WhatsApp Web</span>
+              <span class="service-sub">WSS & Ports 443/5222</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="canvas" onclick="selectServiceChip('canvas')">
+            <span class="service-icon">🎓</span>
+            <div class="service-meta">
+              <span class="service-title">Canvas LMS</span>
+              <span class="service-sub">Academic Portal & Duo</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="github" onclick="selectServiceChip('github')">
+            <span class="service-icon">🐙</span>
+            <div class="service-meta">
+              <span class="service-title">GitHub & Git</span>
+              <span class="service-sub">HTTPS & SSH Port 22</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="teams" onclick="selectServiceChip('teams')">
+            <span class="service-icon">💼</span>
+            <div class="service-meta">
+              <span class="service-title">Microsoft Teams</span>
+              <span class="service-sub">Office 365 & OneDrive</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="google" onclick="selectServiceChip('google')">
+            <span class="service-icon">🔍</span>
+            <div class="service-meta">
+              <span class="service-title">Google & YouTube</span>
+              <span class="service-sub">Workspace & Video</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="zoom" onclick="selectServiceChip('zoom')">
+            <span class="service-icon">📹</span>
+            <div class="service-meta">
+              <span class="service-title">Zoom Meetings</span>
+              <span class="service-sub">Video & Port 8801</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="discord" onclick="selectServiceChip('discord')">
+            <span class="service-icon">🎮</span>
+            <div class="service-meta">
+              <span class="service-title">Discord Gateway</span>
+              <span class="service-sub">Web & Voice Sockets</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="spotify" onclick="selectServiceChip('spotify')">
+            <span class="service-icon">🎵</span>
+            <div class="service-meta">
+              <span class="service-title">Spotify</span>
+              <span class="service-sub">Dealer WebSocket</span>
+            </div>
+          </button>
+          <button class="service-chip" data-id="CUSTOM" onclick="selectServiceChip('CUSTOM')">
+            <span class="service-icon">⚙️</span>
+            <div class="service-meta">
+              <span class="service-title">Custom Domain</span>
+              <span class="service-sub">Any IP or Host</span>
+            </div>
+          </button>
+        </div>
+
+        <!-- Custom Domain Row (hidden by default) -->
+        <div id="customDomainRow" style="display: none; align-items: center; gap: 8px; margin-top: 4px;">
+          <label for="customInput" style="font-size: 13px; color: var(--text-muted);">Enter Domain or Host:</label>
+          <input type="text" id="customInput" placeholder="e.g. portal.myuniversity.edu" style="flex: 1; max-width: 360px;">
+        </div>
+
+        <div class="controls-row" style="margin-top: 6px;">
+          <button id="runBtn" class="btn btn-primary" style="padding: 11px 22px; font-size: 14px;" onclick="runDiagnostic()">
+            <span>▶</span> Run Diagnostic
+          </button>
+          <span id="selectedServiceBadge" class="badge PASS" style="display: none; padding: 6px 12px; font-size: 12px;">Full Suite</span>
+        </div>
+
         <div class="progress-bar-container" id="progressBar">
           <div class="progress-bar-fill" id="progressFill"></div>
         </div>
-        <div id="proxyIndicator" style="font-size: 12px; color: var(--text-muted);">Approved Proxy: 192.168.16.2:3128</div>
       </div>
 
+      <!-- Verdict Banner -->
       <div id="verdictBanner" class="verdict-banner">
-        <h3 id="verdictTitle" style="font-size: 15px; margin-bottom: 4px;">System Ready for Diagnostics</h3>
-        <p id="verdictDesc" style="font-size: 13px; color: var(--text-muted);">
-          Click 'Run Full Diagnostic' above to analyze local network link, university proxy (192.168.16.2:3128), DNS resolver, HTTPS/TLS integrity, and WebSocket capabilities.
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span id="verdictStatusBadge" class="badge READY" style="font-size: 12px; padding: 4px 10px;">READY</span>
+            <h3 id="verdictTitle" style="font-size: 16px;">System Ready for Diagnostics</h3>
+          </div>
+          <span id="verdictTimestamp" style="font-size: 12px; color: var(--text-muted);"></span>
+        </div>
+        <p id="verdictDesc" style="font-size: 13.5px; color: var(--text); margin-top: 6px;">
+          Click 'Run Diagnostic' above to analyze local network link, university proxy (192.168.16.2:3128), DNS resolver, HTTPS/TLS integrity, and WebSocket capabilities.
         </p>
+
+        <!-- What Failed & What It Means Callout Box -->
+        <div id="whatMeansContainer" class="what-means-box" style="display: none;">
+          <div style="font-weight: 700; font-size: 13px; color: var(--text); margin-bottom: 4px;">🔍 Diagnostic Breakdown (What Failed & What It Means):</div>
+          <div id="whatMeansContent" style="font-size: 12.5px; line-height: 1.6; color: var(--text);"></div>
+        </div>
       </div>
 
-      <div class="cards-grid">
+      <!-- 6 Status Cards Grid -->
+      <div class="cards-grid" id="cardsGrid">
         <div class="status-card" id="card-NETWORK">
           <div class="card-head">
             <span class="card-title">🌐 Local Network Adapter</span>
             <span class="badge READY" id="badge-NETWORK">READY</span>
           </div>
           <div class="card-detail" id="detail-NETWORK">Checks IPv4 adapter link state.</div>
+          <div class="card-means" id="means-NETWORK" style="display: none;"></div>
+          <div class="card-step" id="step-NETWORK" style="display: none;"></div>
         </div>
         <div class="status-card" id="card-PROXY">
           <div class="card-head">
-            <span class="card-title">🛡️ University Proxy</span>
+            <span class="card-title">🛡️ University Proxy Reachability</span>
             <span class="badge READY" id="badge-PROXY">READY</span>
           </div>
           <div class="card-detail" id="detail-PROXY">Tests TCP reachability and HTTP CONNECT probe.</div>
+          <div class="card-means" id="means-PROXY" style="display: none;"></div>
+          <div class="card-step" id="step-PROXY" style="display: none;"></div>
         </div>
         <div class="status-card" id="card-DNS">
           <div class="card-head">
-            <span class="card-title">🔍 DNS Resolution</span>
+            <span class="card-title">🔍 Campus DNS Resolution</span>
             <span class="badge READY" id="badge-DNS">READY</span>
           </div>
           <div class="card-detail" id="detail-DNS">Tests domain resolution vs public DNS.</div>
+          <div class="card-means" id="means-DNS" style="display: none;"></div>
+          <div class="card-step" id="step-DNS" style="display: none;"></div>
         </div>
         <div class="status-card" id="card-HTTPS">
           <div class="card-head">
-            <span class="card-title">🔒 HTTPS & TLS Security</span>
+            <span class="card-title">🔒 HTTPS & TLS Certificate</span>
             <span class="badge READY" id="badge-HTTPS">READY</span>
           </div>
           <div class="card-detail" id="detail-HTTPS">Tests proxied HTTPS requests and SSL certificates.</div>
+          <div class="card-means" id="means-HTTPS" style="display: none;"></div>
+          <div class="card-step" id="step-HTTPS" style="display: none;"></div>
         </div>
         <div class="status-card" id="card-WEBSOCKET">
           <div class="card-head">
-            <span class="card-title">💬 WebSocket Tunnel</span>
+            <span class="card-title">💬 WebSocket Tunnel (WSS)</span>
             <span class="badge READY" id="badge-WEBSOCKET">READY</span>
           </div>
           <div class="card-detail" id="detail-WEBSOCKET">Tests WSS upgrade (WhatsApp/Discord gateway).</div>
+          <div class="card-means" id="means-WEBSOCKET" style="display: none;"></div>
+          <div class="card-step" id="step-WEBSOCKET" style="display: none;"></div>
         </div>
         <div class="status-card" id="card-TCP">
           <div class="card-head">
-            <span class="card-title">⚡ TCP Ports</span>
+            <span class="card-title">⚡ TCP Communication Ports</span>
             <span class="badge READY" id="badge-TCP">READY</span>
           </div>
           <div class="card-detail" id="detail-TCP">Tests standard communication ports.</div>
+          <div class="card-means" id="means-TCP" style="display: none;"></div>
+          <div class="card-step" id="step-TCP" style="display: none;"></div>
+        </div>
+        <div class="status-card" id="card-SERVICE" style="display: none;">
+          <div class="card-head">
+            <span class="card-title" id="title-SERVICE">🎯 Target Service Probe</span>
+            <span class="badge READY" id="badge-SERVICE">READY</span>
+          </div>
+          <div class="card-detail" id="detail-SERVICE">Tests service-specific endpoints.</div>
+          <div class="card-means" id="means-SERVICE" style="display: none;"></div>
+          <div class="card-step" id="step-SERVICE" style="display: none;"></div>
         </div>
       </div>
 
+      <!-- Troubleshooting Next Steps Box -->
       <div id="recsBox" class="hero-card" style="display: none;">
-        <h4 style="color: var(--warning-text); margin-bottom: 6px; font-size: 14px;">💡 Recommended Actions & Self-Help Fixes</h4>
-        <div id="recsList" style="font-size: 13px; line-height: 1.6; margin-bottom: 12px;"></div>
-        <div class="controls-row">
-          <button class="btn btn-primary" onclick="copyTicket()">📋 Copy IT Support Ticket</button>
-          <a id="pdfDownloadLink" class="btn btn-secondary" href="/api/report/pdf" target="_blank">📄 Download PDF Report</a>
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <h4 style="color: var(--warning-text); font-size: 15px; font-weight: 700;">💡 Prioritized Next Steps & Troubleshooting</h4>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-primary" onclick="copyTicket()">📋 Copy IT Support Ticket</button>
+            <a id="pdfDownloadLink" class="btn btn-secondary" href="/api/report/pdf" target="_blank">📄 Download PDF Report</a>
+          </div>
         </div>
-        <div style="margin-top: 12px;">
-          <h5 style="color: var(--text-muted); font-size: 11px; text-transform: uppercase; margin-bottom: 4px;">IT Support Ticket Block</h5>
+        <div id="troubleshootingStepsList" class="troubleshooting-steps-container"></div>
+
+        <div style="margin-top: 10px;">
+          <h5 style="color: var(--text-muted); font-size: 11px; text-transform: uppercase; margin-bottom: 6px;">Campus IT Support Ticket (Ready to paste into Jira / Zendesk / Email)</h5>
           <div id="ticketSnippet" class="ticket-box"></div>
         </div>
       </div>
@@ -145,12 +265,12 @@
         <p style="font-size: 13px; color: var(--text-muted);">
           Configure the IP address and port of the campus proxy. Probes will route exclusively through this target.
         </p>
-        <div style="display: flex; gap: 14px; margin-top: 10px;">
-          <div style="flex: 2;">
+        <div style="display: flex; gap: 14px; margin-top: 10px; flex-wrap: wrap;">
+          <div style="flex: 2; min-width: 200px;">
             <label for="setHost" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Proxy Host / IP:</label>
             <input type="text" id="setHost" value="192.168.16.2" style="width: 100%;">
           </div>
-          <div style="flex: 1;">
+          <div style="flex: 1; min-width: 120px;">
             <label for="setPort" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Port:</label>
             <input type="number" id="setPort" value="3128" style="width: 100%;">
           </div>
@@ -166,27 +286,85 @@
       </div>
     </section>
 
-    <!-- TAB 3: HISTORY -->
+    <!-- TAB 3: HISTORY & COMPARISON -->
     <section id="tab-history" class="tab-content">
-      <div class="hero-card">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <h3>📜 Past Diagnostic Runs</h3>
+      <!-- Quick Compare Banner -->
+      <div class="hero-card" style="display: flex; flex-direction: row; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div>
+          <h3 style="font-size: 15px; color: var(--text);">⚖️ Diagnostic History & Comparison Tool</h3>
+          <p style="font-size: 12px; color: var(--text-muted);">Compare today's latest results with previous tests to see fixed issues, regressions, or latency improvements.</p>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-primary" onclick="compareLatestWithPrevious()">⚡ Compare Today vs Previous Test</button>
+          <button class="btn btn-secondary" id="compareSelectedBtn" onclick="compareSelectedRuns()" disabled>Compare Selected (0/2)</button>
           <button class="btn btn-secondary" onclick="loadHistory()">🔄 Refresh</button>
         </div>
-        <div style="overflow-x: auto; margin-top: 10px;">
+      </div>
+
+      <!-- History Comparison Diff Card (Hidden until compare clicked) -->
+      <div id="comparisonDiffBox" class="hero-card" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <h4 id="compDiffHeader" style="font-size: 15px; font-weight: 700; color: var(--text);">📊 Comparison Results</h4>
+            <div id="compTimestamps" style="font-size: 12px; color: var(--text-muted); margin-top: 2px;"></div>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span id="compChangeBadge" class="badge PASS" style="font-size: 12px; padding: 4px 10px;">IMPROVED</span>
+            <button class="btn btn-secondary" style="font-size: 11px; padding: 4px 8px;" onclick="closeComparisonBox()">✖ Close</button>
+          </div>
+        </div>
+
+        <div id="compSummaryText" style="font-size: 13px; line-height: 1.5; color: var(--text); padding: 10px; background: var(--surface-elevated); border-radius: 6px; border: 1px solid var(--surface-border);"></div>
+
+        <div id="compResolvedSection" style="display: none;">
+          <h5 style="color: var(--success-text); font-size: 12px; text-transform: uppercase; margin-bottom: 4px;">✅ Resolved Issues (Fixed)</h5>
+          <ul id="compResolvedList" style="font-size: 12.5px; line-height: 1.6; color: var(--text); padding-left: 20px;"></ul>
+        </div>
+
+        <div id="compRegressionsSection" style="display: none;">
+          <h5 style="color: var(--danger-text); font-size: 12px; text-transform: uppercase; margin-bottom: 4px;">❌ New Issues (Regressions)</h5>
+          <ul id="compRegressionsList" style="font-size: 12.5px; line-height: 1.6; color: var(--text); padding-left: 20px;"></ul>
+        </div>
+
+        <div style="overflow-x: auto; margin-top: 6px;">
+          <table class="comp-table">
+            <thead>
+              <tr>
+                <th>Diagnostic Layer</th>
+                <th>Baseline Status (Run 1)</th>
+                <th>Latest Status (Run 2)</th>
+                <th>Status Delta</th>
+                <th>Latency Delta</th>
+                <th>Analysis / Notes</th>
+              </tr>
+            </thead>
+            <tbody id="compTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- History Table Card -->
+      <div class="hero-card">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="font-size: 14px;">📜 Recorded Diagnostic Sessions (Select 2 to Compare)</h3>
+          <span style="font-size: 12px; color: var(--text-muted);" id="historyCount">Loading history...</span>
+        </div>
+        <div style="overflow-x: auto; margin-top: 6px;">
           <table>
             <thead>
               <tr>
+                <th style="width: 36px; text-align: center;">Select</th>
                 <th>ID</th>
                 <th>Date & Time</th>
                 <th>Status</th>
                 <th>Diagnosis</th>
                 <th>Target</th>
-                <th>Report</th>
+                <th>Proxy Tested</th>
+                <th>Reports</th>
               </tr>
             </thead>
             <tbody id="historyTbody">
-              <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Click Refresh to load history.</td></tr>
+              <tr><td colspan="8" style="text-align: center; color: var(--text-muted);">Loading history...</td></tr>
             </tbody>
           </table>
         </div>
