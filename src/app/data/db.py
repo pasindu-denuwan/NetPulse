@@ -204,6 +204,148 @@ class DatabaseManager:
                 results=test_results,
             )
 
+    def compare_runs(self, run1_id: int, run2_id: int) -> Optional[DiagnosticComparison]:
+        """
+        Compares two diagnostic runs (run1 = baseline / older, run2 = newer / today)
+        and computes a detailed layer-by-layer diff, status changes, and latency deltas.
+        """
+        run1 = self.get_run_by_id(run1_id)
+        run2 = self.get_run_by_id(run2_id)
+
+        if not run1 or not run2:
+            return None
+
+        from ..engine.models import DiagnosticComparison, TestComparisonItem
+
+        # Map results by category
+        res1_map = {r.category: r for r in run1.results}
+        res2_map = {r.category: r for r in run2.results}
+
+        # Collect all unique categories
+        all_cats = list(dict.fromkeys(list(res1_map.keys()) + list(res2_map.keys())))
+
+        resolved_issues: List[str] = []
+        new_issues: List[str] = []
+        test_items: List[TestComparisonItem] = []
+
+        for cat in all_cats:
+            r1 = res1_map.get(cat)
+            r2 = res2_map.get(cat)
+
+            name = r2.name if r2 else (r1.name if r1 else cat.value)
+            st1 = r1.status.display_name if r1 else "N/A"
+            st2 = r2.status.display_name if r2 else "N/A"
+            lat1 = r1.latency_ms if r1 else None
+            lat2 = r2.latency_ms if r2 else None
+
+            lat_delta = (lat2 - lat1) if (lat1 is not None and lat2 is not None) else None
+
+            # Determine change type and label
+            if r1 and r2:
+                if r1.status == TestStatus.FAIL and r2.status in (TestStatus.PASS, TestStatus.WARNING):
+                    change_type = "RESOLVED"
+                    change_label = "✅ Fixed"
+                    note = f"Resolved: was failing previously ({r1.detail[:50]}...), now operational."
+                    resolved_issues.append(f"{name} is now operational (fixed).")
+                elif r1.status == TestStatus.PASS and r2.status in (TestStatus.FAIL, TestStatus.TIMEOUT):
+                    change_type = "REGRESSION"
+                    change_label = "❌ New Issue"
+                    note = f"Regression: passed previously, now failed ({r2.detail[:50]}...)."
+                    new_issues.append(f"{name} failed today ({r2.error_message or r2.detail}).")
+                elif r1.status in (TestStatus.FAIL, TestStatus.TIMEOUT) and r2.status in (TestStatus.FAIL, TestStatus.TIMEOUT):
+                    change_type = "STILL_FAILING"
+                    change_label = "⚠️ Still Failing"
+                    note = "Persistent issue: test failed in both runs."
+                elif r1.status == TestStatus.PASS and r2.status == TestStatus.PASS:
+                    if lat_delta is not None and lat_delta > 40:
+                        change_type = "SLOWER"
+                        change_label = f"⏳ Slower (+{lat_delta}ms)"
+                        note = f"Response latency increased from {lat1}ms to {lat2}ms."
+                    elif lat_delta is not None and lat_delta < -40:
+                        change_type = "FASTER"
+                        change_label = f"⚡ Faster ({lat_delta}ms)"
+                        note = f"Response latency improved from {lat1}ms to {lat2}ms."
+                    else:
+                        change_type = "STILL_HEALTHY"
+                        change_label = "✅ Healthy"
+                        note = "Operating normally across both runs."
+                else:
+                    change_type = "UNCHANGED"
+                    change_label = "Unchanged"
+                    note = f"Status: {st1} -> {st2}"
+            elif r2:
+                change_type = "NEW_TEST"
+                change_label = f"New ({st2})"
+                note = f"Tested in latest run: {st2}"
+            else:
+                change_type = "OMITTED"
+                change_label = "Omitted"
+                note = "Tested in previous run only"
+
+            test_items.append(
+                TestComparisonItem(
+                    name=name,
+                    category=cat.value if hasattr(cat, "value") else str(cat),
+                    status1=st1,
+                    status2=st2,
+                    latency1=lat1,
+                    latency2=lat2,
+                    latency_delta_ms=lat_delta,
+                    change_type=change_type,
+                    change_label=change_label,
+                    note=note,
+                )
+            )
+
+        # Compute overall change
+        st1_norm = run1.display_status
+        st2_norm = run2.display_status
+
+        if resolved_issues and not new_issues:
+            overall_change = "IMPROVED"
+            summary = (
+                f"Network status improved from {st1_norm} to {st2_norm}. "
+                f"{len(resolved_issues)} issue(s) resolved since previous test on {run1.started_at[:16].replace('T', ' ')}."
+            )
+        elif new_issues and not resolved_issues:
+            overall_change = "DEGRADED"
+            summary = (
+                f"Network status degraded from {st1_norm} to {st2_norm}. "
+                f"{len(new_issues)} new issue(s) detected compared to previous test on {run1.started_at[:16].replace('T', ' ')}."
+            )
+        elif resolved_issues and new_issues:
+            overall_change = "MIXED"
+            summary = (
+                f"Mixed results: {len(resolved_issues)} issue(s) resolved, but {len(new_issues)} new issue(s) appeared."
+            )
+        else:
+            overall_change = "UNCHANGED"
+            summary = f"Network status is {st2_norm} — unchanged compared to test on {run1.started_at[:16].replace('T', ' ')}."
+
+        return DiagnosticComparison(
+            run1_id=run1.run_id,
+            run2_id=run2.run_id,
+            run1_timestamp=run1.started_at,
+            run2_timestamp=run2.started_at,
+            run1_status=st1_norm,
+            run2_status=st2_norm,
+            run1_title=run1.classification_title,
+            run2_title=run2.classification_title,
+            overall_change=overall_change,
+            summary=summary,
+            resolved_issues=resolved_issues,
+            new_issues=new_issues,
+            test_items=test_items,
+        )
+
+    def get_latest_comparison(self) -> Optional[DiagnosticComparison]:
+        """Compares the most recent diagnostic run with the one preceding it."""
+        runs = self.get_history(limit=2)
+        if len(runs) < 2:
+            return None
+        # runs[0] is latest (run2), runs[1] is older (run1)
+        return self.compare_runs(run1_id=runs[1].run_id, run2_id=runs[0].run_id)
+
     def delete_run(self, run_id: int) -> bool:
         """Deletes a diagnostic run and its results."""
         with self._get_connection() as conn:
@@ -218,3 +360,4 @@ class DatabaseManager:
             conn.execute("DELETE FROM diagnostic_runs")
             conn.commit()
             logger.info("Cleared all diagnostic history")
+
