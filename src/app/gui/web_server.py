@@ -180,9 +180,28 @@ class DiagnosticWebHandler(http.server.BaseHTTPRequestHandler):
                 "windows_note": win_note,
                 "services": [s.to_dict() for s in ServiceCheck.load_services_catalog()],
             })
+        elif path == "/api/services":
+            self._send_json([s.to_dict() for s in ServiceCheck.load_services_catalog()])
         elif path == "/api/history":
             runs = self.db.get_history(limit=50)
             self._send_json([r.to_dict() for r in runs])
+        elif path == "/api/history/compare":
+            r1_id = int(query.get("run1", [0])[0])
+            r2_id = int(query.get("run2", [0])[0])
+            if r1_id and r2_id:
+                comp = self.db.compare_runs(r1_id, r2_id)
+                if comp:
+                    self._send_json(comp.to_dict())
+                else:
+                    self._send_json({"error": "Could not compare specified runs"}, 404)
+            else:
+                self._send_json({"error": "Both run1 and run2 query parameters are required"}, 400)
+        elif path == "/api/history/latest-comparison":
+            comp = self.db.get_latest_comparison()
+            if comp:
+                self._send_json(comp.to_dict())
+            else:
+                self._send_json({"error": "Insufficient history for comparison (need at least 2 runs)"}, 404)
         elif path == "/api/report/pdf":
             run_id = int(query.get("run_id", [0])[0])
             run = self.db.get_run_by_id(run_id) if run_id else None
@@ -204,6 +223,23 @@ class DiagnosticWebHandler(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(pdf_bytes)
             else:
                 self._send_json({"error": "Run not found"}, 404)
+        elif path == "/api/report/ticket":
+            run_id = int(query.get("run_id", [0])[0])
+            run = self.db.get_run_by_id(run_id) if run_id else None
+            if not run:
+                runs = self.db.get_history(limit=1)
+                run = runs[0] if runs else None
+            if run:
+                ticket_str = ReportBuilder.build_text_report(run)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(ticket_str.encode("utf-8"))))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(ticket_str.encode("utf-8"))
+            else:
+                self._send_json({"error": "Run not found"}, 404)
         elif path == "/api/report/json":
             run_id = int(query.get("run_id", [0])[0])
             run = self.db.get_run_by_id(run_id) if run_id else None
@@ -211,6 +247,22 @@ class DiagnosticWebHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(run.to_dict())
             else:
                 self._send_json({"error": "Run not found"}, 404)
+        elif path == "/api/report/comparison-txt":
+            r1_id = int(query.get("run1", [0])[0])
+            r2_id = int(query.get("run2", [0])[0])
+            if r1_id and r2_id:
+                comp = self.db.compare_runs(r1_id, r2_id)
+                if comp:
+                    txt = ReportBuilder.build_comparison_report(comp)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(txt.encode("utf-8"))))
+                    self.send_header("Access-Control-Allow-Origin", "*")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(txt.encode("utf-8"))
+                    return
+            self._send_json({"error": "Could not build comparison report"}, 404)
         else:
             # Static File Handling
             self._serve_static_file(path)
