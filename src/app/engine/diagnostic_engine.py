@@ -119,6 +119,7 @@ class DiagnosticEngineRunner:
             try:
                 target_arg = self.custom_target if isinstance(check_module, ServiceCheck) else None
                 res = check_module.run(self.proxy_host, self.proxy_port, target=target_arg)
+                self._enrich_test_result(res)
                 results.append(res)
             except Exception as e:
                 logger.error(f"Unexpected error in check '{check_module.name}': {e}", exc_info=True)
@@ -129,6 +130,7 @@ class DiagnosticEngineRunner:
                     detail=f"Test failed with unhandled exception: {str(e)}",
                     error_message=str(e),
                 )
+                self._enrich_test_result(res)
                 results.append(res)
 
             if self.on_step_complete:
@@ -145,7 +147,7 @@ class DiagnosticEngineRunner:
         )
 
         # Run Classifier
-        code, title, status, summary, recs, ticket = Classifier.classify(
+        code, title, status, summary, recs, ticket, what_means, steps = Classifier.classify(
             results=results,
             target_service=target_name,
             proxy_used=proxy_str,
@@ -158,12 +160,77 @@ class DiagnosticEngineRunner:
             classification=code,
             classification_title=title,
             summary=summary,
+            what_failed_and_means=what_means,
             recommendations=recs,
+            troubleshooting_steps=steps,
             it_ticket_snippet=ticket,
             target_service=target_name,
             proxy_used=proxy_str,
             results=results,
         )
+
+    def _enrich_test_result(self, r: TestResult) -> None:
+        """Adds educational 'what this means' explanation and immediate next step to individual test result."""
+        proxy_str = f"{self.proxy_host}:{self.proxy_port}"
+        
+        if r.category == TestCategory.NETWORK:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = "Local network adapter is active and has obtained a valid IPv4 address."
+                r.troubleshooting_next_step = "Local link healthy. Proceed with proxy diagnostics."
+            else:
+                r.what_it_means = "No active local network connection with IPv4 was found. Your PC is physically disconnected from the network."
+                r.troubleshooting_next_step = "Check Wi-Fi/Ethernet connection, disable Airplane Mode, and reconnect to University Wi-Fi."
+
+        elif r.category == TestCategory.PROXY:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = f"University proxy server at {proxy_str} is reachable and responding to HTTP CONNECT tunnel probes."
+                r.troubleshooting_next_step = "Proxy route is healthy."
+            else:
+                r.what_it_means = f"University proxy server at {proxy_str} is unreachable (connection refused or timed out). Campus web routing is unavailable."
+                r.troubleshooting_next_step = "Verify connection to campus Wi-Fi, sign into captive portal (http://neverssl.com), or disable VPN."
+
+        elif r.category == TestCategory.DNS:
+            if r.status in (TestStatus.PASS, TestStatus.WARNING):
+                r.what_it_means = "DNS resolver successfully translates internet domain names to IP addresses."
+                r.troubleshooting_next_step = "DNS resolution is operational."
+            else:
+                r.what_it_means = "Domain name resolution failed. Computer cannot convert website names into numerical IP addresses."
+                r.troubleshooting_next_step = "Flush DNS cache via 'ipconfig /flushdns' and switch adapter DNS to Automatic (DHCP)."
+
+        elif r.category == TestCategory.HTTPS:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = "Secure HTTPS tunneling through proxy is active with trusted SSL/TLS certificates."
+                r.troubleshooting_next_step = "Encrypted HTTPS traffic is working."
+            elif r.status == TestStatus.WARNING or (r.raw_data and r.raw_data.get("ssl_error")):
+                r.what_it_means = "HTTPS connection established, but SSL certificate could not be verified by Windows certificate store."
+                r.troubleshooting_next_step = "Verify system clock is accurate and check if university requires installing campus Root CA."
+            else:
+                r.what_it_means = "HTTPS web requests timed out or were refused through the proxy."
+                r.troubleshooting_next_step = "Check if university upstream ISP gateway is experiencing downtime."
+
+        elif r.category == TestCategory.WEBSOCKET:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = "WebSocket (WSS) protocol upgrades are permitted through the proxy for real-time messaging."
+                r.troubleshooting_next_step = "WebSocket tunnel is operational."
+            else:
+                r.what_it_means = "Proxy rejected or stripped HTTP 'Upgrade: websocket' headers. Real-time apps (WhatsApp Web, Discord) cannot sync."
+                r.troubleshooting_next_step = "Use web browser version or ask IT to whitelist WebSocket CONNECT upgrades."
+
+        elif r.category == TestCategory.TCP:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = "Standard communication TCP ports (80, 443) are open and reachable."
+                r.troubleshooting_next_step = "TCP port access is normal."
+            else:
+                r.what_it_means = "Non-standard TCP ports are blocked by campus perimeter firewall."
+                r.troubleshooting_next_step = "Use HTTPS port 443 alternatives or request IT firewall port exceptions."
+
+        elif r.category == TestCategory.SERVICE:
+            if r.status == TestStatus.PASS:
+                r.what_it_means = f"All tested endpoints and protocols for {r.name} responded successfully."
+                r.troubleshooting_next_step = "Service is fully operational."
+            else:
+                r.what_it_means = f"One or more endpoints or socket protocols for {r.name} failed to connect."
+                r.troubleshooting_next_step = "Check if service web fallback is available or request IT policy unblock."
 
 
 if HAVE_QT:
